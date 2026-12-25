@@ -1,0 +1,123 @@
+/* The HUD: Liquid Glass capsules floating over the scene, a detail sheet that is a side panel on wide screens and a
+   bottom sheet on phones. Every value comes from tokens.css. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--font); font-size: var(--fs-body); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden; overscroll-behavior: none; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+h2, p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#app { position: fixed; inset: 0; }
+
+/* the scene is drawn on a transparent canvas over this backdrop: a dim room with three soft lights for the glass to bend */
+.stage { position: absolute; inset: 0; touch-action: none; background: /* what shows until the scene has drawn its own room */
+  radial-gradient(60% 50% at 12% 8%, var(--glow-a), transparent 70%),
+  radial-gradient(50% 45% at 92% 18%, var(--glow-c), transparent 70%),
+  radial-gradient(60% 50% at 70% 100%, var(--glow-b), transparent 70%),
+  radial-gradient(130% 100% at 50% 0%, var(--stage-1), var(--stage-2) 55%, var(--stage-3)); }
+.stage-canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; }
+.stage-canvas:active { cursor: grabbing; }
+
+/* Liquid Glass: what is behind is blurred and brightened, light gathers on the top edge and a little on the bottom */
+.glass { position: relative; background: linear-gradient(180deg, var(--glass-top), transparent 60%), var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1.5px 0.5px -0.5px var(--glass-hi), inset 0 -1.5px 0.5px -0.5px var(--glass-lo), var(--shadow-float); }
+
+.bar { position: absolute; z-index: var(--z-chrome); top: max(var(--sp-3), env(safe-area-inset-top)); left: var(--sp-3); right: var(--sp-3); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--sp-3); pointer-events: none; }
+.bar > * { pointer-events: auto; }
+.shape { justify-self: start; }
+.shape button { width: 44px; padding: 0; display: grid; place-items: center; }
+.tools { justify-self: end; display: flex; gap: var(--sp-2); min-width: 0; }
+.round { flex: none; width: var(--bar-h); height: var(--bar-h); display: grid; place-items: center; border-radius: var(--r-pill); transition: transform 0.25s var(--spring); }
+.round:active { transform: scale(0.9); }
+
+/* the colouring: a segmented control whose thumb is a brighter drop of glass that slides */
+.seg { height: var(--bar-h); padding: 4px; display: flex; border-radius: var(--r-pill); }
+.seg:not(.shape) { justify-self: center; }
+.seg-thumb { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: var(--r-pill); background: var(--glass-thumb); box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 8px rgba(0, 0, 0, 0.16); transition: transform 0.45s var(--spring), width 0.45s var(--spring); }
+.seg button { position: relative; padding: 0 var(--sp-4); border-radius: var(--r-pill); font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); white-space: nowrap; transition: color 0.2s; }
+.seg button[aria-selected="true"] { color: var(--text); }
+
+.search { height: var(--bar-h); width: 132px; padding: 0 var(--sp-4); display: flex; align-items: center; gap: var(--sp-2); border-radius: var(--r-pill); transition: width 0.4s var(--ease); min-width: 0; }
+.search:focus-within { width: 240px; }
+.search svg { flex: none; color: var(--text-2); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; }
+.search input::placeholder { color: var(--text-3); }
+.results { position: absolute; z-index: var(--z-pop); top: calc(100% + var(--sp-2)); left: 0; right: 0; min-width: 240px; padding: var(--sp-1); border-radius: var(--r-lg); display: flex; flex-direction: column; }
+.results:empty { display: none; }
+.result { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border-radius: var(--r-md); text-align: left; }
+.result:hover, .result.on { background: var(--fill-strong); }
+.result b { flex: 1; font-weight: 600; }
+.result small { color: var(--text-3); font-size: var(--fs-foot); font-variant-numeric: tabular-nums; padding-right: var(--sp-2); }
+.mini { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--c); color: var(--on-accent); font: 700 var(--fs-body) var(--font-round); }
+
+/* the legend: what a colour means; a chip singles its family out on the table */
+.dock { position: absolute; z-index: var(--z-chrome); bottom: max(var(--sp-3), env(safe-area-inset-bottom)); left: var(--sp-3); right: var(--sp-3); display: flex; justify-content: center; pointer-events: none; transition: right 0.5s var(--ease), opacity 0.3s; }
+.legend { pointer-events: auto; max-width: 100%; height: var(--bar-h); padding: 4px; display: flex; align-items: center; gap: 2px; border-radius: var(--r-pill); overflow-x: auto; scrollbar-width: none; }
+.legend::-webkit-scrollbar { display: none; }
+.chip { flex: none; height: 100%; padding: 0 var(--sp-3) 0 10px; display: flex; align-items: center; gap: 7px; border-radius: var(--r-pill); font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); white-space: nowrap; transition: background 0.2s, color 0.2s, opacity 0.2s; }
+.chip i { width: 11px; height: 11px; border-radius: var(--r-pill); background: var(--c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.chip:hover { color: var(--text); }
+.legend[data-filtered="true"] .chip:not(.on) { opacity: 0.5; }
+.chip.on { background: var(--glass-thumb); color: var(--text); box-shadow: inset 0 1px 0 var(--glass-hi); }
+.ramp { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.ramp i { width: 168px; height: 12px; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--en-0), var(--en-1) 40%, var(--en-2) 70%, var(--en-3)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+
+/* the detail sheet; above it a space left free where the atom is drawn in the scene */
+.panel { position: absolute; z-index: var(--z-sheet); top: calc(max(var(--sp-3), env(safe-area-inset-top)) + var(--bar-h) + var(--sp-3)); right: var(--sp-3); bottom: var(--sp-3); width: var(--panel-w); display: flex; flex-direction: column; pointer-events: none; transition: transform 0.55s var(--ease), opacity 0.3s; }
+.panel[data-open="false"] { transform: translateX(calc(100% + 28px)); opacity: 0; }
+.hero { flex: 1 1 0; min-height: 150px; }
+.sheet { background: linear-gradient(180deg, var(--glass-top), transparent 40%), var(--sheet-tint); flex: none; pointer-events: auto; padding: var(--sp-5); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: var(--sp-4); box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1.5px 0.5px -0.5px var(--glass-hi), var(--shadow-sheet); }
+.panel[data-open="false"] .sheet { pointer-events: none; }
+.sheet-head { display: flex; align-items: center; gap: var(--sp-4); }
+.sym { flex: none; position: relative; width: 84px; height: 92px; display: grid; place-items: center; border-radius: 22px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), transparent 55%), var(--c); color: var(--on-accent); font: 700 40px var(--font-round); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.6), 0 8px 22px color-mix(in srgb, var(--c) 45%, transparent); transition: background-color 0.3s; }
+.sym small { position: absolute; top: 8px; left: 11px; font-size: var(--fs-foot); font-weight: 600; opacity: 0.92; }
+.title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.title h2 { font-size: var(--fs-title); font-weight: 700; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { height: 26px; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-caption); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.tag i { width: 9px; height: 9px; border-radius: var(--r-pill); background: var(--c); }
+.sheet .round { align-self: flex-start; width: 36px; height: 36px; background: var(--fill); color: var(--text-2); }
+
+/* the atom in numbers: each kind of particle with the colour it has in the model */
+.atom-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--fill); }
+.shells { font: 700 var(--fs-title) var(--font-round); letter-spacing: 0.01em; color: var(--text-2); white-space: nowrap; }
+.shells b { color: var(--atom-valence); }
+.shells span { margin: 0 3px; color: var(--text-3); }
+.parts { display: flex; gap: var(--sp-3); font-size: var(--fs-foot); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.parts span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.parts i { width: 9px; height: 9px; border-radius: var(--r-pill); background: var(--c); }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-4) var(--sp-3); padding: 0 var(--sp-1); }
+.fact { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fact small { font-size: var(--fs-caption); color: var(--text-3); white-space: nowrap; }
+.fact b { font-size: var(--fs-head); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: -0.01em; }
+.fact.wide { grid-column: span 2; }
+.nav { display: flex; gap: var(--sp-2); }
+.nav button { flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); border-radius: var(--r-pill); background: var(--fill); font-size: var(--fs-foot); font-weight: 600; color: var(--text-2); transition: transform 0.25s var(--spring), background 0.2s; }
+.nav button:hover { background: var(--fill-strong); color: var(--text); }
+.nav button:active { transform: scale(0.96); }
+.nav button:disabled { opacity: 0.3; pointer-events: none; }
+
+/* the HUD waits for the table to arrive, then settles in */
+.bar, .dock { transition: opacity 0.7s var(--ease), transform 0.7s var(--ease), right 0.5s var(--ease); }
+body:not(.hud-in) .bar { opacity: 0; transform: translateY(-16px); }
+body:not(.hud-in) .dock { opacity: 0; transform: translateY(16px); }
+
+@media (min-width: 761px) {
+  body[data-panel="open"] .dock { right: calc(var(--panel-w) + var(--sp-5)); }
+}
+@media (max-width: 760px) {
+  .bar { grid-template-columns: auto 1fr; gap: var(--sp-2); }
+  .tools { justify-self: stretch; }
+  .search, .search:focus-within { flex: 1; width: auto; padding: 0 var(--sp-3); }
+  .seg:not(.shape) { grid-column: 1 / -1; justify-self: stretch; order: 3; }
+  .seg:not(.shape) button { flex: 1; padding: 0 var(--sp-2); }
+  .shape button { width: 38px; }
+  .panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; }
+  .panel[data-open="false"] { transform: translateY(calc(100% + 28px)); }
+  .hero { flex: none; height: 150px; min-height: 0; }
+  .sheet { border-radius: var(--r-xl) var(--r-xl) 0 0; padding: var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom)); gap: var(--sp-3); }
+  .sym { width: 68px; height: 74px; font-size: 32px; border-radius: 18px; }
+  .facts { gap: var(--sp-3); }
+  body[data-panel="open"] .dock { opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
